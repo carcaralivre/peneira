@@ -1,0 +1,27 @@
+name: Publicar no AMO
+
+# Publica uma nova versão no addons.mozilla.org sempre que o manifest.json
+# muda na main. Lembre de aumentar o "version" no PR: o AMO recusa versões
+# repetidas. Também dá pra rodar na mão em Actions > Publicar no AMO.
+on:
+  push:
+    branches: [main]
+    paths: [manifest.json]
+  workflow_dispatch:
+
+concurrency: amo
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npx --yes web-ext@10.9.0 lint
+      # --approval-timeout=0: envia e termina, sem esperar a revisão do AMO.
+      - run: npx --yes web-ext@10.9.0 sign --channel=listed --approval-timeout=0
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
