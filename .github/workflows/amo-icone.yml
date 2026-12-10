@@ -1,0 +1,40 @@
+name: Atualizar ícone no AMO
+
+# Envia o loja/icone-128.png pra ficha do addons.mozilla.org sempre que ele
+# muda na main. Também dá pra rodar na mão em Actions > Atualizar ícone no AMO.
+on:
+  push:
+    branches: [main]
+    paths: [loja/icone-128.png]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  icone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enviar ícone
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          id=$(jq -r .browser_specific_settings.gecko.id manifest.json)
+          # Token JWT de curta duração para a API do AMO.
+          token=$(python3 - <<'EOF'
+          import base64, hashlib, hmac, json, os, time, uuid
+          def b64(data): return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+          now = int(time.time())
+          header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+          claims = {"iss": os.environ["AMO_JWT_ISSUER"], "jti": str(uuid.uuid4()), "iat": now, "exp": now + 60}
+          payload = b64(json.dumps(claims).encode())
+          signature = hmac.new(os.environ["AMO_JWT_SECRET"].encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
+          print(f"{header}.{payload}.{b64(signature)}")
+          EOF
+          )
+          curl --fail-with-body -sS -X PATCH \
+            -H "Authorization: JWT $token" \
+            -F "icon=@loja/icone-128.png" \
+            "https://addons.mozilla.org/api/v5/addons/addon/$id/" | jq '{icon_url}'
