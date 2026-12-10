@@ -32,9 +32,16 @@
       color: var(--fg);
       background: var(--bg);
     }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
     .field {
       display: flex;
       align-items: center;
+      flex: 1;
+      min-width: 0;
       gap: 10px;
       padding: 0 14px;
       height: 42px;
@@ -52,12 +59,39 @@
     }
     input::placeholder { color: var(--muted); }
     .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .actions {
+      display: flex;
+      gap: 2px;
+    }
+    .actions button {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      color: var(--fg);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .actions svg { width: 20px; height: 20px; }
+    #gather svg { transform: rotate(90deg); }
+    .actions button:hover { background: var(--hover); }
+    .actions button[aria-pressed="true"] {
+      background: var(--selected);
+      border-color: var(--accent);
+    }
+    .actions button:focus-visible, li .close:focus-visible { outline: 2px solid var(--accent); }
+    .actions button:disabled { opacity: .6; cursor: default; }
+    .status { font-size: 12px; color: var(--muted); }
+    .status:not(:empty) { margin-top: 6px; }
     ul {
       list-style: none;
       margin: 8px 0 0;
       padding: 0;
-      /* Firefox caps popups at 600px; the field takes the rest. */
-      max-height: 528px;
+      /* Leave room for the controls within Firefox’s 600px popup limit. */
+      max-height: 500px;
       overflow-y: auto;
       scrollbar-width: thin;
       scrollbar-color: color-mix(in srgb, var(--fg) 25%, transparent) transparent;
@@ -70,6 +104,12 @@
       border-radius: 10px;
       cursor: default;
     }
+    li.group {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    li.group .group-url { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     li:hover { background: var(--hover); }
     li.selected { background: var(--selected); }
     li img {
@@ -90,19 +130,39 @@
       visibility: hidden;
       cursor: pointer;
     }
-    li:hover .close, li.selected .close { visibility: visible; }
+    li:hover .close, li.selected .close, li:focus-within .close, .duplicates .close { visibility: visible; }
     li .close:hover { background: var(--hover); color: var(--fg); }
+    li.group .close {
+      flex: none;
+    }
     li.active .title::after { content: " · atual"; color: var(--muted); font-size: 12px; }
     li .audible { width: 14px; height: 14px; color: var(--muted); flex: none; }
     .empty { padding: 18px 10px; color: var(--muted); text-align: center; }
   </style>
 </head>
 <body>
-  <div class="field">
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
-    <input id="q" type="text" placeholder="Buscar aba…" autocomplete="off" spellcheck="false" autofocus>
-    <span class="count" id="count"></span>
+  <div class="toolbar">
+    <div class="field">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+      <input id="q" type="text" placeholder="Buscar aba…" autocomplete="off" spellcheck="false" autofocus>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="actions">
+      <button id="duplicates" type="button" title="Abas duplicadas" aria-label="Abas duplicadas" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 14V6a2 2 0 0 1 2-2h12M3 8h3"/>
+          <rect x="7" y="8" width="14" height="12" rx="2"/>
+          <path d="M7 12h14"/>
+        </svg>
+      </button>
+      <button id="gather" type="button" title="Reunir abas nesta janela" aria-label="Reunir abas nesta janela">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6h3c5 0 4 6 9 6h6m-4-4 4 4-4 4M3 18h3c5 0 4-6 9-6"/>
+        </svg>
+      </button>
+    </div>
   </div>
+  <div id="status" class="status" role="status"></div>
   <ul id="list"></ul>
   <template id="audible">
     <span class="audible" title="Tocando som"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h2.5L9 3v10L5.5 10H3zM11.5 5.5a3.5 3.5 0 0 1 0 5"/></svg></span>
