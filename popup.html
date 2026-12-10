@@ -109,9 +109,13 @@
       font-weight: 600;
       color: var(--muted);
     }
+    li + li { margin-top: 2px; }
+    li + li.group { margin-top: 10px; }
     li.group .group-url { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     li:hover { background: var(--hover); }
     li.selected { background: var(--selected); }
+    /* O cabeçalho do grupo não é clicável: só o × dele reage ao mouse. */
+    li.group:hover { background: none; }
     li img {
       width: 18px; height: 18px; flex: none;
       border-radius: 4px;

@@ -152,7 +152,6 @@ async function closeDuplicateGroup(url) {
     const keep = copies.reduce((best, tab) => preference(tab) > preference(best) ? tab : best);
     const ids = copies.filter(tab => tab.id !== keep.id).map(tab => tab.id);
     await browser.tabs.remove(ids);
-    statusMessage.textContent = ids.length === 1 ? "1 cópia fechada." : `${ids.length} cópias fechadas.`;
   });
 }
 
