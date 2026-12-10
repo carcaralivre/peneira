@@ -190,36 +190,10 @@ gather.addEventListener("click", () => runAction(async () => {
     statusMessage.textContent = "Abra a Peneira em uma janela normal do Firefox para reunir abas.";
     return;
   }
-  const windows = await browser.windows.getAll({ populate: true, windowTypes: ["normal"] });
-  const destination = windows.find(win => win.id === currentWindow.id);
-  let pinnedCount = destination.tabs.filter(tab => tab.pinned).length;
-  let moved = 0;
-  let failed = 0;
-  for (const source of windows) {
-    if (source.id === destination.id || source.incognito !== destination.incognito) continue;
-    for (const tab of source.tabs.sort((a, b) => a.index - b.index)) {
-      try {
-        // Firefox keeps pinned tabs in a separate prefix of the tab strip.
-        const [result] = await browser.tabs.move(tab.id, {
-          windowId: destination.id,
-          index: tab.pinned ? pinnedCount : -1,
-        });
-        if (result?.windowId !== destination.id) {
-          failed++;
-          continue;
-        }
-        if (tab.pinned) {
-          if (!result.pinned) {
-            await browser.tabs.update(tab.id, { pinned: true });
-          }
-          pinnedCount++;
-        }
-        moved++;
-      } catch {
-        failed++;
-      }
-    }
-  }
+  // O trabalho roda no fundo (gather.js): continua mesmo se o popup fechar.
+  statusMessage.textContent = "Reunindo abas…";
+  const { moved = 0, failed = 0, error } = await browser.runtime.sendMessage({ type: "gather", windowId: currentWindow.id }) ?? {};
+  if (error) throw new Error(error);
   statusMessage.textContent = failed
     ? `Abas reunidas: ${moved}. Abas que o Firefox não conseguiu mover: ${failed}.`
     : moved ? `Abas reunidas: ${moved}.` : "Nenhuma aba em outra janela compatível.";
