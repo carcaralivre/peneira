@@ -1,11 +1,11 @@
 name: Atualizar ícone no AMO
 
-# Envia o loja/icone-128.png pra ficha do addons.mozilla.org sempre que ele
+# Envia o icons/peneira.png pra ficha do addons.mozilla.org sempre que ele
 # muda na main. Também dá pra rodar na mão em Actions > Atualizar ícone no AMO.
 on:
   push:
     branches: [main]
-    paths: [loja/icone-128.png]
+    paths: [icons/peneira.png]
   workflow_dispatch:
 
 permissions:
@@ -36,5 +36,5 @@ jobs:
           )
           curl --fail-with-body -sS -X PATCH \
             -H "Authorization: JWT $token" \
-            -F "icon=@loja/icone-128.png" \
+            -F "icon=@icons/peneira.png" \
             "https://addons.mozilla.org/api/v5/addons/addon/$id/" | jq '{icon_url}'

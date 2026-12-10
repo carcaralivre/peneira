@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Peneira",
-  "version": "1.13",
+  "version": "2.0",
   "description": "Encontra uma aba pelo título ou endereço enquanto você digita.",
   "browser_specific_settings": {
     "gecko": {
@@ -27,5 +27,5 @@
       "description": "Abrir a Peneira"
     }
   },
-  "icons": { "48": "icons/peneira.svg", "96": "icons/peneira.svg" }
+  "icons": { "128": "icons/peneira.png" }
 }

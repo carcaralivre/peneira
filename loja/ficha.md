@@ -6,7 +6,7 @@
 - Tags: abas, busca, paleta, atalho
 - Licença: Mozilla Public License 2.0
 - Site: (repositório, se criar) · Suporte: (seu e-mail)
-- Ícone: `icone-128.png`
+- Ícone: `icons/peneira.png` (o mesmo ícone da extensão instalada)
 - Capturas: 1) paleta aberta com busca filtrando abas (você tira)
 
 ## Descrição
