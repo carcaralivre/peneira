@@ -3,6 +3,7 @@ name: Publicar no AMO
 # Publica uma nova versão no addons.mozilla.org sempre que o manifest.json
 # muda na main. Lembre de aumentar o "version" no PR: o AMO recusa versões
 # repetidas. Também dá pra rodar na mão em Actions > Publicar no AMO.
+# O loja/amo.json vai junto: resumo e descrição da loja são os que estão nele.
 on:
   push:
     branches: [main]
@@ -11,17 +12,28 @@ on:
 
 concurrency: amo
 
+permissions:
+  contents: read
+
 jobs:
+  testes:
+    uses: ./.github/workflows/testes.yml
+
   publish:
+    needs: testes
     runs-on: ubuntu-latest
+    # As chaves podem ficar só neste environment, restrito à main
+    # (Settings > Environments > amo).
+    environment: amo
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: npx --yes web-ext@10.9.0 lint
+      # Versões travadas no package-lock.json: este job tem as chaves do AMO.
+      - run: npm ci --ignore-scripts
       # --approval-timeout=0: envia e termina, sem esperar a revisão do AMO.
-      - run: npx --yes web-ext@10.9.0 sign --channel=listed --approval-timeout=0
+      - run: npx --no-install web-ext sign --channel=listed --approval-timeout=0 --amo-metadata=loja/amo.json
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}

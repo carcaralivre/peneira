@@ -1,0 +1,13 @@
+{
+  "name": "peneira",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "lint": "web-ext lint",
+    "build": "web-ext build"
+  },
+  "devDependencies": {
+    "web-ext": "10.9.0"
+  }
+}
