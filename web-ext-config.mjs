@@ -1,3 +1,3 @@
 export default {
-  ignoreFiles: ["loja", "web-ext-config.mjs"],
+  ignoreFiles: ["loja", "test", "README.md", "AUDITORIA.md", "package.json", "package-lock.json", "web-ext-config.mjs"],
 };

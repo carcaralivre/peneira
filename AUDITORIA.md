@@ -1,6 +1,6 @@
 # Auditoria da Peneira 2.0
 
-Base: commit `e084d29`. Nenhum código do projeto foi alterado.
+Base: commit `e084d29`. A auditoria não alterou código; os números de linha se referem a esse commit. As correções vieram depois, na versão 2.1 (ver "O que foi feito").
 
 ## O que o app é
 
@@ -296,10 +296,25 @@ Cada lote cabe em um pull request pequeno. Lotes 1 a 3 já podem sair como uma v
 
 Sugestão: criar no lote 1 o arquivo de regras puras e os primeiros testes, para os lotes seguintes já partirem cobertos.
 
+## O que foi feito (versão 2.1)
+
+Todos os lotes foram aplicados, exceto o opcional. Diferenças em relação ao proposto:
+
+- **5 e abas ocultas:** a janela que tem abas ocultas por outra extensão continua aberta com a aba atual dela. Esvaziá-la fazia o Firefox fechá-la junto com as ocultas.
+- **12:** a outra janela é identificada pela aba ativa, como na barra de título: Janela de “Agenda”.
+- **16:** o ícone é pintado também a cada carga do script.
+- **21:** o `amo.json` passou a ser enviado na publicação e substitui o resumo e a descrição da loja. Só será testado de fato na próxima publicação.
+- **2:** mostrar nome e cor do contêiner usa `contextualIdentities`, que liga os contêineres do Firefox em quem os tinha desligado.
+
+Verificado no Firefox 162 e no 142: duplicadas, reunir, busca e teclado.
+
+**Falta, nas configurações do GitHub:** proteger a `main` (item 11), e criar o environment `amo` restrito à `main`, com as chaves do AMO dentro dele (item 20).
+
+**Não feito:** 19. Só importa no Firefox para Android, onde a extensão não é oferecida.
+
 ## O que ficou sem analisar
 
 - **Firefox no Mac e no Windows.** Os testes foram no Linux. Os atalhos do Mac foram só lidos no código.
-- **Firefox 142**, a versão mínima declarada. Só a 162 foi testada; conferir `tabGroups` e `cookieStoreId` nela antes dos lotes 1 e 4.
 - **Fechamento automático do popup.** Ele foi travado aberto nos testes, porque o ambiente não tem gerenciador de janelas. Falta conferir se fechar a aba **ativa** pela lista fecha o popup, contrariando o README.
 - **Conflito do atalho Ctrl+.** com outras extensões ou com o sistema.
 - **Leitor de tela real** (NVDA, VoiceOver, Orca).

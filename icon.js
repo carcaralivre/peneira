@@ -24,6 +24,9 @@ async function paintIcon() {
   await browser.action.setIcon({ imageData });
 }
 
+// The painted icon is lost whenever the extension stops, and re-enabling it fires
+// neither onInstalled nor onStartup, so it is also painted on every load.
+paintIcon();
 browser.runtime.onInstalled.addListener(paintIcon);
 browser.runtime.onStartup.addListener(paintIcon);
 browser.theme.onUpdated.addListener(paintIcon);

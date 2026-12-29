@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Peneira",
-  "version": "2.0",
+  "version": "2.1",
   "description": "Encontra uma aba pelo título ou endereço enquanto você digita.",
   "browser_specific_settings": {
     "gecko": {
@@ -10,8 +10,8 @@
       "data_collection_permissions": { "required": ["none"] }
     }
   },
-  "permissions": ["tabs"],
-  "background": { "scripts": ["icon.js", "gather.js"] },
+  "permissions": ["tabs", "tabGroups", "contextualIdentities"],
+  "background": { "scripts": ["icon.js", "gather.js"], "type": "module" },
   "action": {
     "default_title": "Peneira",
     "default_popup": "popup.html",

@@ -7,7 +7,7 @@
       color-scheme: light dark;
       --bg: #fff;
       --fg: #1b1b1f;
-      --muted: #6b6b73;
+      --muted: #5f5f67;
       --field: #f2f2f5;
       --hover: rgba(0, 0, 0, .05);
       --selected: rgba(144, 89, 255, .14);
@@ -17,7 +17,7 @@
       :root {
         --bg: #1c1b21;
         --fg: #ecebf0;
-        --muted: #8f8e99;
+        --muted: #aeadb8;
         --field: #2a2930;
         --hover: rgba(255, 255, 255, .06);
         --selected: rgba(144, 89, 255, .28);
@@ -76,13 +76,12 @@
       cursor: pointer;
     }
     .actions svg { width: 20px; height: 20px; }
-    #gather svg { transform: rotate(90deg); }
     .actions button:hover { background: var(--hover); }
     .actions button[aria-pressed="true"] {
       background: var(--selected);
       border-color: var(--accent);
     }
-    .actions button:focus-visible, li .close:focus-visible { outline: 2px solid var(--accent); }
+    button:focus-visible { outline: 2px solid var(--accent); }
     .actions button:disabled { opacity: .6; cursor: default; }
     .status { font-size: 12px; color: var(--muted); }
     .status:not(:empty) { margin-top: 6px; }
@@ -115,7 +114,7 @@
     li:hover { background: var(--hover); }
     li.selected { background: var(--selected); }
     /* O cabeçalho do grupo e o aviso de lista vazia não são clicáveis: não
-       reagem ao mouse (no cabeçalho, só o × reage). */
+       reagem ao mouse (no cabeçalho, só o botão reage). */
     li.group:hover, li.empty:hover { background: none; }
     li img {
       width: 18px; height: 18px; flex: none;
@@ -125,6 +124,15 @@
     li .text { flex: 1; min-width: 0; display: grid; }
     li .title, li .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     li .url { font-size: 12px; color: var(--muted); }
+    li .container { white-space: nowrap; }
+    li .container::before {
+      content: "";
+      display: inline-block;
+      width: 8px; height: 8px;
+      margin-right: 4px;
+      border-radius: 50%;
+      background: var(--container-color, var(--muted));
+    }
     li .close {
       all: unset;
       width: 22px; height: 22px;
@@ -137,9 +145,30 @@
     }
     li:hover .close, li.selected .close, li:focus-within .close, .duplicates .close { visibility: visible; }
     li .close:hover { background: var(--hover); color: var(--fg); }
-    li.group .close {
+    .pill {
       flex: none;
+      padding: 4px 10px;
+      font: inherit;
+      font-size: 12px;
+      color: var(--fg);
+      background: var(--field);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      cursor: pointer;
     }
+    .pill:hover { border-color: var(--accent); }
+    .pill.primary { color: #fff; background: #7a3ff2; }
+    .pill:disabled { cursor: default; }
+    /* Só escurece se demorar: fechar uma aba não deve piscar a lista. */
+    ul { transition: opacity .1s; }
+    ul[aria-busy="true"] { opacity: .5; pointer-events: none; transition-delay: .2s; }
+    .confirm { padding: 22px 14px 14px; }
+    .confirm p { margin: 0 0 6px; }
+    .confirm strong { font-size: 16px; }
+    .confirm .note { color: var(--muted); }
+    .confirm div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    .confirm .pill { padding: 8px 14px; font-size: 14px; }
+    [hidden] { display: none !important; }
     li.active .title::after { content: " · atual"; color: var(--muted); font-size: 12px; }
     li .audible { width: 14px; height: 14px; color: var(--muted); flex: none; }
     .empty { padding: 18px 10px; color: var(--muted); text-align: center; }
@@ -149,29 +178,38 @@
   <div class="toolbar">
     <div class="field">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
-      <input id="q" type="text" placeholder="Buscar aba…" autocomplete="off" spellcheck="false" autofocus>
-      <span class="count" id="count"></span>
+      <input id="q" type="text" placeholder="Buscar aba…" aria-label="Buscar aba" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="list" autocomplete="off" spellcheck="false" autofocus>
+      <span class="count" id="count" aria-live="polite"></span>
     </div>
     <div class="actions">
       <button id="duplicates" type="button" title="Abas duplicadas" aria-label="Abas duplicadas" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 14V6a2 2 0 0 1 2-2h12M3 8h3"/>
-          <rect x="7" y="8" width="14" height="12" rx="2"/>
-          <path d="M7 12h14"/>
+          <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>
+          <rect x="8" y="8" width="12" height="12" rx="2"/>
+          <path d="m12 12 4 4m0-4-4 4"/>
         </svg>
       </button>
       <button id="gather" type="button" title="Reunir abas nesta janela" aria-label="Reunir abas nesta janela">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 6h3c5 0 4 6 9 6h6m-4-4 4 4-4 4M3 18h3c5 0 4-6 9-6"/>
+          <rect x="6.5" y="5" width="11" height="14" rx="2"/>
+          <path d="M6.5 9.5h11M1.5 9.5 4 12l-2.5 2.5M22.5 9.5 20 12l2.5 2.5"/>
         </svg>
       </button>
     </div>
   </div>
   <div id="status" class="status" role="status"></div>
-  <ul id="list"></ul>
+  <section id="confirm" class="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-note" hidden>
+    <p><strong id="confirm-title"></strong></p>
+    <p id="confirm-note" class="note"></p>
+    <div>
+      <button id="confirm-cancel" class="pill" type="button">Cancelar</button>
+      <button id="confirm-gather" class="pill primary" type="button"></button>
+    </div>
+  </section>
+  <ul id="list" role="listbox" aria-label="Abas"></ul>
   <template id="audible">
     <span class="audible" title="Tocando som"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h2.5L9 3v10L5.5 10H3zM11.5 5.5a3.5 3.5 0 0 1 0 5"/></svg></span>
   </template>
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
