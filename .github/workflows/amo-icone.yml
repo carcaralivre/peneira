@@ -14,9 +14,13 @@ permissions:
 jobs:
   icone:
     runs-on: ubuntu-latest
+    environment: amo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Enviar ícone
+        # bash explícito liga o pipefail: sem ele, uma recusa do AMO no curl ficava
+        # escondida atrás do sucesso do jq.
+        shell: bash
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -37,4 +41,4 @@ jobs:
           curl --fail-with-body -sS -X PATCH \
             -H "Authorization: JWT $token" \
             -F "icon=@icons/peneira.png" \
-            "https://addons.mozilla.org/api/v5/addons/addon/$id/" | jq '{icon_url}'
+            "https://addons.mozilla.org/api/v5/addons/addon/$id/" | jq -e .icon_url
