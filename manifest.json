@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Peneira",
-  "version": "2.1",
-  "description": "Encontra uma aba pelo título ou endereço enquanto você digita.",
+  "version": "2.2",
+  "description": "Find a tab by title or address as you type.",
   "browser_specific_settings": {
     "gecko": {
       "id": "peneira@local",
@@ -11,7 +11,7 @@
     }
   },
   "permissions": ["tabs", "tabGroups", "contextualIdentities"],
-  "background": { "scripts": ["icon.js", "gather.js"], "type": "module" },
+  "background": { "scripts": ["icon.js", "merge.js"], "type": "module" },
   "action": {
     "default_title": "Peneira",
     "default_popup": "popup.html",
@@ -24,7 +24,7 @@
   "commands": {
     "_execute_action": {
       "suggested_key": { "default": "Ctrl+Period", "mac": "Command+Period" },
-      "description": "Abrir a Peneira"
+      "description": "Open Peneira"
     }
   },
   "icons": { "128": "icons/peneira.png" }

@@ -1,16 +1,17 @@
-import { duplicateKey, gatherPreview, groupDuplicates, matches, pickKeeper, prepare, toWords } from "./rules.js";
+import { duplicateKey, groupDuplicates, matches, mergePreview, pickDestination, pickKeeper, prepare, toWords, withoutScheme } from "./rules.js";
 
-const input = document.getElementById("q");
+const toolbar = document.getElementById("toolbar");
+const input = document.getElementById("query");
 const list = document.getElementById("list");
 const count = document.getElementById("count");
 const duplicates = document.getElementById("duplicates");
-const gather = document.getElementById("gather");
+const merge = document.getElementById("merge");
 const statusMessage = document.getElementById("status");
 const confirmPanel = document.getElementById("confirm");
 const confirmTitle = document.getElementById("confirm-title");
 const confirmNote = document.getElementById("confirm-note");
 const confirmCancel = document.getElementById("confirm-cancel");
-const confirmGather = document.getElementById("confirm-gather");
+const confirmMerge = document.getElementById("confirm-merge");
 const isMac = navigator.platform.startsWith("Mac");
 
 let tabs = [];
@@ -23,7 +24,7 @@ let windowNames = new Map();
 let containers = new Map();
 let busy = false;
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, noun) => `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
 
 // ---- Rendering ----
 
@@ -47,7 +48,7 @@ function render({ keep = false } = {}) {
   }
   selected = Math.min(selected, Math.max(0, shown.length - 1));
   const total = duplicateMode ? duplicateGroups.flat().length : tabs.length;
-  count.textContent = words.length ? `${shown.length} de ${total}` : String(total);
+  count.textContent = words.length ? `${shown.length} of ${total}` : String(total);
 
   const wanted = keep ? rows.length : 0;
   const { scrollTop } = list;
@@ -57,7 +58,7 @@ function render({ keep = false } = {}) {
   if (shown.length) {
     drawUntil(Math.max(PAGE, wanted, selected + 1));
   } else {
-    const empty = el("li", { className: "empty", textContent: duplicateMode && !words.length ? "Nenhuma aba duplicada." : "Nenhuma aba com isso." });
+    const empty = el("li", { className: "empty", textContent: duplicateMode && !words.length ? "No duplicate tabs." : "No matching tabs." });
     empty.setAttribute("role", "presentation");
     list.append(empty);
   }
@@ -82,46 +83,57 @@ list.addEventListener("scroll", () => {
 
 function groupHeader(tab) {
   const key = duplicateKey(tab);
-  const copies = plural(shown.filter(other => duplicateKey(other) === key).length - 1, "cópia", "cópias");
+  const copies = shown.filter(other => duplicateKey(other) === key);
+  const keeper = pickKeeper(copies, currentWindow.id);
+  const extra = plural(copies.length - 1, "duplicate");
+  const address = withoutScheme(tab.url);
   const header = el("li", { className: "group" });
   header.setAttribute("role", "presentation");
-  const close = el("button", {
+  const keepOne = el("button", {
     className: "pill",
     type: "button",
-    title: "Mantém uma aba e fecha as outras deste endereço",
-    textContent: `Fechar ${copies}`,
+    title: `Close ${extra} and keep one tab`,
+    textContent: "Keep one",
   });
-  close.setAttribute("aria-label", `Fechar ${copies} de ${tab.url} e manter uma aba`);
-  close.addEventListener("click", () => closeDuplicateGroup(key));
-  header.append(el("span", { className: "group-url", textContent: tab.url }));
-  const container = containers.get(tab.cookieStoreId);
-  if (container) {
-    const badge = el("span", { className: "container", textContent: container.name });
-    badge.style.setProperty("--container-color", container.colorCode);
-    header.append(badge);
-  }
-  header.append(close);
+  keepOne.setAttribute("aria-label", `Keep one tab of ${address} and close ${extra}`);
+  keepOne.addEventListener("click", () => closeDuplicateGroup(key));
+  // Pointing at the button fades the tabs it would close.
+  const preview = on => rows.forEach((row, i) =>
+    row.classList.toggle("closing", on && shown[i].id !== keeper.id && duplicateKey(shown[i]) === key));
+  for (const name of ["mouseenter", "focus"]) keepOne.addEventListener(name, () => preview(true));
+  for (const name of ["mouseleave", "blur"]) keepOne.addEventListener(name, () => preview(false));
+  header.append(el("span", { className: "group-url", textContent: address }), keepOne);
   return header;
 }
 
+function containerBadge(container) {
+  const badge = el("span", { className: "container", textContent: container.name });
+  badge.style.setProperty("--container-color", container.colorCode);
+  return badge;
+}
+
 function tabRow(tab, i) {
-  const title = tab.title || tab.url;
+  const title = withoutScheme(tab.title || tab.url);
+  const container = containers.get(tab.cookieStoreId);
   const detail = duplicateMode
-    ? [windowNames.get(tab.windowId), tab.incognito && "privativa", tab.pinned && "fixada"].filter(Boolean).join(" · ")
+    ? [windowNames.get(tab.windowId), tab.incognito && "private", tab.pinned && "pinned"].filter(Boolean).join(" · ")
     : tab.display;
   const li = el("li", { id: `tab-${i}` });
   li.setAttribute("role", "option");
   li.setAttribute("aria-selected", "false");
-  li.setAttribute("aria-label", [title, tab.active && "atual", tab.audible && "tocando som", detail].filter(Boolean).join(", "));
+  li.setAttribute("aria-label", [title, tab.active && "current", tab.audible && "playing sound", container && `${container.name} container`, detail].filter(Boolean).join(", "));
   li.classList.toggle("active", tab.active);
   const img = el("img", { src: tab.favIconUrl || BLANK, alt: "" });
   img.addEventListener("error", () => (img.src = BLANK), { once: true });
   const text = el("div", { className: "text" });
-  text.append(el("div", { className: "title", textContent: title }), el("div", { className: "url", textContent: detail }));
+  const line = el("div", { className: "detail" });
+  if (container) line.append(containerBadge(container));
+  line.append(el("span", { className: "url", textContent: detail }));
+  text.append(el("div", { className: "title", textContent: title }), line);
   li.append(img, text);
   if (tab.audible) li.append(AUDIBLE.cloneNode(true));
-  const close = el("button", { className: "close", type: "button", title: "Fechar aba (Shift+Delete)", textContent: "×" });
-  close.setAttribute("aria-label", `Fechar ${title}`);
+  const close = el("button", { className: "close", type: "button", title: "Close tab (Shift+Delete)", textContent: "×" });
+  close.setAttribute("aria-label", `Close ${title}`);
   close.addEventListener("click", event => {
     event.stopPropagation();
     closeTab(tab);
@@ -169,7 +181,7 @@ async function closeTab(tab) {
       const all = await browser.tabs.query({});
       const copies = all.filter(candidate => duplicateKey(candidate) === duplicateKey(tab));
       if (copies.length < 2 || !copies.some(copy => copy.id === tab.id)) {
-        statusMessage.textContent = "As cópias mudaram. Confira a lista atualizada.";
+        statusMessage.textContent = "These tabs changed. Check the updated list.";
         return;
       }
     }
@@ -182,7 +194,7 @@ async function closeDuplicateGroup(key) {
     const all = await browser.tabs.query({});
     const copies = all.filter(tab => duplicateKey(tab) === key);
     if (copies.length < 2) {
-      statusMessage.textContent = "As cópias mudaram. Confira a lista atualizada.";
+      statusMessage.textContent = "These tabs changed. Check the updated list.";
       return;
     }
     const keep = pickKeeper(copies, currentWindow.id);
@@ -194,94 +206,86 @@ async function runAction(action) {
   if (busy || !currentWindow) return;
   busy = true;
   duplicates.disabled = true;
-  gather.disabled = true;
+  merge.disabled = true;
   list.setAttribute("aria-busy", "true");
   statusMessage.textContent = "";
   try {
     await action();
   } catch {
-    statusMessage.textContent = "O Firefox não concluiu a ação.";
+    statusMessage.textContent = "Couldn’t complete the action.";
   } finally {
     try {
       await refresh();
     } catch {
-      statusMessage.textContent = "Não foi possível atualizar a lista de abas.";
+      statusMessage.textContent = "Couldn’t refresh the tab list.";
     }
     busy = false;
     duplicates.disabled = false;
-    gather.disabled = false;
+    merge.disabled = false;
     list.removeAttribute("aria-busy");
     if (confirmPanel.hidden) input.focus();
   }
 }
 
-duplicates.addEventListener("click", () => {
-  closeConfirm();
-  runAction(() => {
-    duplicateMode = !duplicateMode;
-    duplicates.setAttribute("aria-pressed", String(duplicateMode));
-    selected = 0;
-    rows = [];
-    list.scrollTop = 0;
-  });
-});
+duplicates.addEventListener("click", () => runAction(() => {
+  duplicateMode = !duplicateMode;
+  duplicates.setAttribute("aria-pressed", String(duplicateMode));
+  selected = 0;
+  rows = [];
+  list.scrollTop = 0;
+}));
 
-// ---- Gather, with confirmation ----
+// ---- Merge windows, with confirmation ----
 
-function closeConfirm() {
-  if (confirmPanel.hidden) return;
-  confirmPanel.hidden = true;
-  list.hidden = false;
-  input.setAttribute("aria-expanded", "true");
-  input.focus();
+let destination;
+
+// The question takes the place of everything else in the popup.
+function showConfirm(asking) {
+  confirmPanel.hidden = !asking;
+  toolbar.hidden = asking;
+  list.hidden = asking;
+  (asking ? confirmCancel : input).focus();
 }
 
-// The question replaces the list instead of joining it: the popup is already
-// close to Firefox’s 600px limit.
-gather.addEventListener("click", () => {
-  if (!confirmPanel.hidden) return closeConfirm();
-  runAction(async () => {
-    if (currentWindow.type !== "normal") {
-      statusMessage.textContent = "Abra a Peneira em uma janela normal do Firefox para reunir abas.";
-      return;
-    }
-    const preview = gatherPreview(await browser.windows.getAll({ populate: true }), currentWindow);
-    if (!preview.tabs) {
-      statusMessage.textContent = "Nenhuma aba em outra janela compatível.";
-      return;
-    }
-    const one = preview.windows === 1;
-    confirmTitle.textContent = `Trazer ${plural(preview.tabs, "aba", "abas")} de ${one ? "outra janela" : `${preview.windows} janelas`} para esta?`;
-    confirmNote.textContent = [
-      preview.staying === preview.windows ? "" : one ? "A outra janela será fechada." : preview.staying ? "As janelas que ficarem vazias serão fechadas." : "As outras janelas serão fechadas.",
-      preview.staying ? "Janelas com abas ocultas por outra extensão continuam abertas, com a aba atual delas." : "",
-      "Não dá para desfazer.",
-    ].filter(Boolean).join(" ");
-    confirmGather.textContent = `Reunir ${plural(preview.tabs, "aba", "abas")}`;
-    confirmPanel.hidden = false;
-    list.hidden = true;
-    input.setAttribute("aria-expanded", "false");
-    confirmCancel.focus();
-  });
-});
+merge.addEventListener("click", () => runAction(async () => {
+  const windows = await browser.windows.getAll({ populate: true });
+  destination = pickDestination(windows, currentWindow);
+  const preview = destination && mergePreview(windows, destination);
+  if (!preview?.tabs) {
+    statusMessage.textContent = "No other windows to merge.";
+    return;
+  }
+  const here = destination.id === currentWindow.id;
+  const one = preview.windows === 1;
+  const target = destination.tabs.find(tab => tab.active);
+  confirmTitle.textContent = `Move ${plural(preview.tabs, "tab")} to ${here ? "this window" : "the window with the most tabs"}?`;
+  confirmNote.textContent = [
+    !here && target && `It’s the one showing “${withoutScheme(target.title || target.url)}”.`,
+    preview.staying < preview.windows && (preview.staying ? "Windows left empty will close." : one ? `${here ? "The other" : "This"} window will close.` : "The other windows will close."),
+    preview.staying && "Windows with tabs hidden by another extension stay open.",
+    "This can’t be undone.",
+  ].filter(Boolean).join(" ");
+  showConfirm(true);
+}));
 
-confirmCancel.addEventListener("click", closeConfirm);
+confirmCancel.addEventListener("click", () => showConfirm(false));
 
-confirmGather.addEventListener("click", () => {
-  closeConfirm();
+confirmMerge.addEventListener("click", () => {
+  showConfirm(false);
   runAction(async () => {
-    // O trabalho roda no fundo (gather.js): continua mesmo se o popup fechar.
-    statusMessage.textContent = "Reunindo abas…";
-    const { moved = 0, failed = 0, hidden = 0, error } = await browser.runtime.sendMessage({ type: "gather", windowId: currentWindow.id }) ?? {};
+    // The work happens in the background (merge.js): it goes on if the popup closes.
+    statusMessage.textContent = "Merging windows…";
+    const { moved = 0, failed = 0, hidden = 0, error } =
+      await browser.runtime.sendMessage({ type: "merge", destinationId: destination.id, currentId: currentWindow.id }) ?? {};
     if (error === "busy") {
-      statusMessage.textContent = "Outra janela já está reunindo abas. Tente de novo em instantes.";
+      statusMessage.textContent = "Another merge is in progress. Try again in a moment.";
       return;
     }
     if (error) throw new Error(error);
     statusMessage.textContent = [
-      moved || failed ? `Abas reunidas: ${moved}.` : "Nenhuma aba em outra janela compatível.",
-      failed && `O Firefox não conseguiu mover: ${failed}.`,
-      hidden && `Ocultas, deixadas onde estavam: ${hidden}.`,
+      moved || failed ? `Moved ${plural(moved, "tab")}.` : "No other windows to merge.",
+      failed && `Couldn’t move ${plural(failed, "tab")}.`,
+      hidden && `Left ${plural(hidden, "hidden tab")} in place.`,
     ].filter(Boolean).join(" ");
   });
 });
@@ -289,7 +293,6 @@ confirmGather.addEventListener("click", () => {
 // ---- Keyboard ----
 
 input.addEventListener("input", () => {
-  closeConfirm();
   selected = 0;
   render();
 });
@@ -297,7 +300,7 @@ input.addEventListener("input", () => {
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && !confirmPanel.hidden) {
     event.preventDefault();
-    closeConfirm();
+    showConfirm(false);
     return;
   }
   if (event.target.closest("button") && event.key !== "Escape") return;
@@ -335,19 +338,18 @@ document.addEventListener("keydown", event => {
 // ---- Loading ----
 
 async function refresh() {
+  const [all, identities] = await Promise.all([
+    browser.tabs.query(duplicateMode ? {} : { windowId: currentWindow.id }),
+    // Rejects when containers are turned off in Firefox; the list works without names.
+    browser.contextualIdentities.query({}).catch(() => []),
+  ]);
+  containers = new Map(identities.map(identity => [identity.cookieStoreId, identity]));
   if (duplicateMode) {
-    const [all, identities] = await Promise.all([
-      browser.tabs.query({}),
-      // Rejects when containers are turned off in Firefox; the list works without names.
-      browser.contextualIdentities.query({}).catch(() => []),
-    ]);
     duplicateGroups = groupDuplicates(all).map(group => group.map(prepare));
-    containers = new Map(identities.map(identity => [identity.cookieStoreId, identity]));
     // A window has no name of its own; the active tab is what its title bar shows.
-    windowNames = new Map(all.filter(tab => tab.active).map(tab => [tab.windowId, `Janela de “${tab.title || tab.url}”`]));
-    windowNames.set(currentWindow.id, "Esta janela");
+    windowNames = new Map(all.filter(tab => tab.active).map(tab => [tab.windowId, `Window showing “${withoutScheme(tab.title || tab.url)}”`]));
+    windowNames.set(currentWindow.id, "This window");
   } else {
-    const all = await browser.tabs.query({ windowId: currentWindow.id });
     tabs = all.sort((a, b) => a.index - b.index).map(prepare);
   }
   render({ keep: true });
@@ -359,7 +361,7 @@ async function load() {
     await refresh();
     input.focus();
   } catch {
-    statusMessage.textContent = "Não foi possível carregar as abas.";
+    statusMessage.textContent = "Couldn’t load the tabs.";
   }
 }
 load();

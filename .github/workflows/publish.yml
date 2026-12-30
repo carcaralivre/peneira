@@ -1,0 +1,50 @@
+name: Publish to AMO
+
+# Publishes a new version on addons.mozilla.org whenever manifest.json changes on
+# main. Raise its "version" in the pull request: AMO refuses repeated ones. It can
+# also be run by hand in Actions > Publish to AMO. The store listing comes from
+# store/amo.json.
+on:
+  push:
+    branches: [main]
+    paths: [manifest.json]
+  workflow_dispatch:
+
+concurrency: amo
+
+permissions:
+  contents: read
+
+jobs:
+  # Everything that doesn't need the AMO keys runs here, on another machine.
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/checks.yml
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # With "Required reviewers" in this environment (Settings > Environments > amo),
+    # publishing waits for approval.
+    environment: amo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      # The versions locked in package-lock.json: this job has the AMO keys.
+      - run: npm ci --ignore-scripts
+      # The listing used to be in Portuguese. AMO doesn't delete a translation while
+      # it is the default one, so the English texts replace it.
+      # --approval-timeout=0: send and finish, without waiting for AMO's review.
+      - run: |
+          jq '(.name, .summary, .description, .homepage) |= . + {"pt-BR": .["en-US"]}' \
+            store/amo.json > "$RUNNER_TEMP/listing.json"
+          npx --no-install web-ext sign --channel=listed --approval-timeout=0 \
+            --amo-metadata "$RUNNER_TEMP/listing.json"
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}

@@ -1,7 +1,7 @@
-name: Atualizar ícone no AMO
+name: Update store icon
 
-# Envia o icons/peneira.png pra ficha do addons.mozilla.org sempre que ele
-# muda na main. Também dá pra rodar na mão em Actions > Atualizar ícone no AMO.
+# Sends icons/peneira.png to the addons.mozilla.org listing whenever it changes on
+# main. It can also be run by hand in Actions > Update store icon.
 on:
   push:
     branches: [main]
@@ -12,22 +12,25 @@ permissions:
   contents: read
 
 jobs:
-  icone:
+  icon:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: amo
     steps:
-      - uses: actions/checkout@v6
-      - name: Enviar ícone
-        # bash explícito liga o pipefail: sem ele, uma recusa do AMO no curl ficava
-        # escondida atrás do sucesso do jq.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Send icon
+        # An explicit bash turns on pipefail: without it, a refusal from AMO in curl
+        # would hide behind jq's success.
         shell: bash
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           id=$(jq -r .browser_specific_settings.gecko.id manifest.json)
-          # Token JWT de curta duração para a API do AMO.
-          token=$(python3 - <<'EOF'
+          # A short-lived JWT for AMO's API.
+          token=$(python3 - <<'PY'
           import base64, hashlib, hmac, json, os, time, uuid
           def b64(data): return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
           now = int(time.time())
@@ -36,7 +39,7 @@ jobs:
           payload = b64(json.dumps(claims).encode())
           signature = hmac.new(os.environ["AMO_JWT_SECRET"].encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
           print(f"{header}.{payload}.{b64(signature)}")
-          EOF
+          PY
           )
           curl --fail-with-body -sS -X PATCH \
             -H "Authorization: JWT $token" \
