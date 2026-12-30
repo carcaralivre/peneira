@@ -1,80 +1,88 @@
-// Reunir abas: traz para uma janela as abas de todas as outras janelas normais
-// de mesma privacidade. Roda no fundo, e não no popup, porque o popup fecha
-// quando perde o foco e a operação morreria pela metade.
+// Merge windows: brings the tabs of every other normal window of the same privacy
+// into one. It runs in the background rather than in the popup, because the popup
+// closes when it loses focus and the job would die halfway.
 //
-// Pensado para milhares de abas, a maioria suspensa:
-// - As abas vão em lotes (uma chamada a tabs.move por lote, não por aba).
-// - Grupos de abas vão inteiros, com tabGroups.move; aba por aba, o Firefox
-//   desfaz o grupo.
-// - A aba ativa de cada janela de origem sai por último, e sai do grupo dela
-//   antes de o grupo ir. Se saísse antes das outras, o Firefox ativaria a
-//   vizinha, o que tira a aba da suspensão; essa vizinha seria movida em
-//   seguida, a próxima seria ativada, e assim por diante: todas as abas da
-//   janela acabariam carregadas.
-// - Nada é ativado na janela de destino.
-// - Janela com abas ocultas por outra extensão não é esvaziada (gatherPlan).
+// Built for thousands of tabs, most of them unloaded:
+// - Tabs move in batches (one tabs.move call per batch, not per tab).
+// - Tab groups move whole, with tabGroups.move; tab by tab, Firefox would
+//   dissolve the group.
+// - The active tab of each source window leaves last, and leaves its group before
+//   the group goes. If it left first, Firefox would activate its neighbor, which
+//   loads it; that neighbor would move next, another one would be activated, and
+//   so on: every tab of the window would end up loaded.
+// - Nothing is activated in the destination window while tabs are moving.
+// - A window with tabs hidden by another extension is not emptied (mergePlan).
 
-import { gatherPlan, NO_GROUP } from "./rules.js";
+import { mergePlan, NO_GROUP } from "./rules.js";
 
 const BATCH = 100;
-let gathering = null;
+let merging = null;
 
 browser.runtime.onMessage.addListener(message => {
-  if (message?.type !== "gather") return;
-  const { windowId } = message;
-  // Um segundo pedido da mesma janela recebe o mesmo resultado; o de outra
-  // janela é recusado, senão receberia a contagem de um trabalho que não é dela.
-  if (gathering && gathering.windowId !== windowId) return Promise.resolve({ error: "busy" });
-  gathering ??= { windowId, promise: gatherInto(windowId).finally(() => (gathering = null)) };
-  return gathering.promise;
+  if (message?.type !== "merge") return;
+  const { destinationId, currentId } = message;
+  // A second request from the same window gets the same result. One from another
+  // window is refused: it would get the count of a job that isn't its own.
+  if (merging && merging.currentId !== currentId) return Promise.resolve({ error: "busy" });
+  merging ??= { currentId, promise: mergeInto(destinationId, currentId).finally(() => (merging = null)) };
+  return merging.promise;
 });
 
-async function gatherInto(destinationId) {
+async function mergeInto(destinationId, currentId) {
   const destination = await browser.windows.get(destinationId);
-  if (destination.type !== "normal") return { error: "not-normal" };
   const windows = await browser.windows.getAll({ windowTypes: ["normal"] });
+  const [viewed] = await browser.tabs.query({ windowId: currentId, active: true });
   const result = { moved: 0, failed: 0, hidden: 0 };
   for (const source of windows) {
     if (source.id === destinationId || source.incognito !== destination.incognito) continue;
     try {
-      const { moving, hidden } = gatherPlan(await browser.tabs.query({ windowId: source.id }));
+      const { moving, hidden } = mergePlan(await browser.tabs.query({ windowId: source.id }));
       result.hidden += hidden;
-      await gatherWindow(moving, destinationId, result);
+      await mergeWindow(moving, destinationId, result);
     } catch {
-      // A janela pode ter sido fechada no meio do caminho; segue para a próxima.
+      // The window may have been closed in the meantime; go on to the next one.
     }
   }
+  if (currentId !== destinationId && viewed) await follow(viewed.id, destinationId).catch(() => {});
   return result;
 }
 
-async function gatherWindow(tabs, destinationId, result) {
+// The window the person was in is gone: show the same tab in its new place.
+async function follow(tabId, destinationId) {
+  const tab = await browser.tabs.get(tabId);
+  if (tab.windowId !== destinationId) return;
+  await browser.tabs.update(tabId, { active: true });
+  await browser.windows.update(destinationId, { focused: true });
+}
+
+async function mergeWindow(tabs, destinationId, result) {
   const active = tabs.find(tab => tab.active);
   const pinned = tabs.filter(tab => tab.pinned && tab !== active);
   const unpinned = tabs.filter(tab => !tab.pinned && tab !== active);
   const before = await browser.tabs.query({ windowId: destinationId });
   const pinnedStart = before.filter(tab => tab.pinned).length;
 
-  // O Firefox guarda as fixadas num bloco no começo da barra; elas são poucas,
-  // então vão uma a uma, cada uma logo depois da última fixada.
+  // Firefox keeps pinned tabs in a block at the start of the strip. There are few
+  // of them, so they go one by one, each right after the last pinned one.
   const movedPinned = [];
   for (const tab of pinned) {
     if (await movePinned(tab.id, destinationId, pinnedStart + movedPinned.length)) movedPinned.push(tab);
   }
 
-  // Sozinha no grupo, a ativa não tem vizinha para acordar: o grupo vai inteiro.
+  // Alone in its group, the active tab has no neighbor to wake: the group goes whole.
   const alone = active && active.groupId !== NO_GROUP && !unpinned.some(tab => tab.groupId === active.groupId);
   if (active && active.groupId !== NO_GROUP && !alone) await browser.tabs.ungroup(active.id);
 
   const unpinnedStart = before.length + movedPinned.length;
   const movedUnpinned = [];
-  const groups = new Map(); // id do grupo na origem → id no destino
+  const groups = new Map(); // group id at the source → id at the destination
   for (const unit of splitUnits(unpinned)) movedUnpinned.push(...await moveUnit(unit, destinationId, -1, groups));
 
   result.moved += movedPinned.length + movedUnpinned.length;
   result.failed += pinned.length - movedPinned.length + unpinned.length - movedUnpinned.length;
   if (!active) return;
 
-  // A ativa volta para a mesma posição relativa que tinha na janela de origem.
+  // The active tab goes back to the relative position it had in its window.
   const comesBefore = tab => tab.index < active.index;
   const index = unpinnedStart + movedUnpinned.filter(comesBefore).length;
   let ok;
@@ -86,8 +94,8 @@ async function gatherWindow(tabs, destinationId, result) {
   if (ok && !active.pinned && !alone) await settleActive(active, index, groups.get(active.groupId)).catch(() => {});
 }
 
-// Ao cair ao lado de um grupo, a aba é absorvida por ele. Aqui a ativa volta ao
-// grupo que tinha, ou a nenhum, e à posição certa.
+// A tab that lands next to a group is absorbed by it. This puts the active tab
+// back in the group it had, or in none, and in the right position.
 async function settleActive(active, index, groupId = NO_GROUP) {
   let tab = await browser.tabs.get(active.id);
   if (tab.groupId !== groupId) {
@@ -98,8 +106,8 @@ async function settleActive(active, index, groupId = NO_GROUP) {
   if (groupId !== NO_GROUP && tab.index !== index) await browser.tabs.move(tab.id, { index });
 }
 
-// Divide as abas, na ordem, em unidades que se movem juntas: um grupo inteiro ou
-// um lote de abas soltas vizinhas.
+// Splits the tabs, in order, into units that move together: a whole group or a
+// batch of neighboring ungrouped tabs.
 function splitUnits(tabs) {
   const units = [];
   for (const tab of tabs) {
@@ -110,7 +118,7 @@ function splitUnits(tabs) {
   return units;
 }
 
-// Devolve as abas da unidade que de fato chegaram à janela de destino.
+// Returns the tabs of the unit that did reach the destination window.
 async function moveUnit(tabs, windowId, index, groups) {
   if (tabs[0].groupId === NO_GROUP) {
     const moved = await moveBatch(tabs.map(tab => tab.id), windowId, index);
@@ -120,7 +128,7 @@ async function moveUnit(tabs, windowId, index, groups) {
     const { collapsed } = await browser.tabGroups.get(tabs[0].groupId);
     const group = await browser.tabGroups.move(tabs[0].groupId, { windowId, index });
     groups.set(tabs[0].groupId, group.id);
-    // Um grupo recolhido chega aberto.
+    // A collapsed group arrives expanded.
     if (collapsed) await browser.tabGroups.update(group.id, { collapsed }).catch(() => {});
     const arrived = new Set((await browser.tabs.query({ windowId, groupId: group.id })).map(tab => tab.id));
     return tabs.filter(tab => arrived.has(tab.id));
@@ -129,13 +137,13 @@ async function moveUnit(tabs, windowId, index, groups) {
   }
 }
 
-// Devolve os ids que de fato chegaram à janela de destino.
+// Returns the ids that did reach the destination window.
 async function moveBatch(ids, windowId, index) {
   try {
     return movedIds(await browser.tabs.move(ids, { windowId, index }), windowId);
   } catch {
-    // Uma aba fechada no meio do lote faz o Firefox recusar o lote inteiro;
-    // aí as que restam vão uma a uma.
+    // A tab closed midway makes Firefox refuse the whole batch; the remaining
+    // ones then go one by one.
     if (ids.length === 1) return new Set();
     const moved = new Set();
     for (const id of ids) {

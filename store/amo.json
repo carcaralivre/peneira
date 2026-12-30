@@ -1,0 +1,21 @@
+{
+  "name": {
+    "en-US": "Peneira"
+  },
+  "default_locale": "en-US",
+  "summary": {
+    "en-US": "Find a tab by title or address as you type. ⌘. (Ctrl+.) opens a list of the window’s tabs, and Enter goes to the one you want. It also closes duplicate tabs and merges all your windows into one."
+  },
+  "description": {
+    "en-US": "Find a tab by title or address as you type.\n\nFeatures\n- Search: every word you type has to appear in the title or address. Case and accents don’t matter.\n- Addresses are matched without https://, www. or the domain’s ending (.com, .co.uk…), so “goog” finds Google but “com” doesn’t find everything. Typing or pasting a full address (github.com/mozilla, 192.168.0.1, localhost:3000) works too.\n- Containers: each tab shows the name and color of its container.\n- Duplicate tabs: lists the tabs with the same address in all windows. Keep one closes the others. The same page in different containers, or in a normal and a private window, isn’t a duplicate.\n- Merge windows: after you confirm, moves the tabs of all windows into the one with the most tabs, with tab groups intact. Private and normal windows don’t mix. A window with tabs hidden by another extension stays open.\n\nUsage\n- Click the toolbar button, or press ⌘. (Ctrl+. on Windows and Linux), to open the list of the window’s tabs.\n- ↑ ↓ move through the list and Enter goes to the tab.\n- Shift+Delete, or the × in the row, closes a tab without leaving the list. With the search empty, ⌘⌫ (Ctrl+⌫) does too.\n- Esc clears the search, then closes the list.\n- To change the shortcut, go to about:addons → gear menu → Manage Extension Shortcuts.\n\nPrivacy\nNo data leaves the browser."
+  },
+  "categories": [
+    "tabs"
+  ],
+  "homepage": {
+    "en-US": "https://github.com/carcaralivre/peneira"
+  },
+  "version": {
+    "license": "MPL-2.0"
+  }
+}

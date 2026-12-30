@@ -1,7 +1,6 @@
-// Regras puras da Peneira: sem DOM e sem browser.*, para poderem ser testadas
-// com `npm test`.
+// Peneira's pure rules: no DOM and no browser.*, so `npm test` can cover them.
 
-// ---- Busca ----
+// ---- Search ----
 
 // Lowercase, no accents: "Notícias" and "noticias" match each other.
 export const fold = s => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -45,6 +44,9 @@ export function cleanUrl(url) {
   return cleanHost(u.hostname) + (u.port && ":" + u.port) + decode(u.pathname + u.search).replace(/\/$/, "");
 }
 
+// The address as shown when it has to be exact: only the scheme is dropped.
+export const withoutScheme = url => (url ?? "").replace(/^https?:\/\//, "");
+
 export function prepare(tab) {
   const display = cleanUrl(tab.url);
   return {
@@ -65,7 +67,7 @@ export function matches(tab, words) {
     || (/[.:/]/.test(word) && tab.address.includes(withoutPrefix(word))));
 }
 
-// ---- Duplicadas ----
+// ---- Duplicates ----
 
 // Tabs are duplicates when they share address and cookie store, so the same page
 // in two containers, or in a normal and a private window, is not a duplicate.
@@ -97,15 +99,15 @@ export function pickKeeper(copies, currentWindowId) {
   });
 }
 
-// ---- Reunir ----
+// ---- Merge windows ----
 
 export const NO_GROUP = -1;
 
-// What leaves a window when it is gathered. A window with tabs hidden by another
-// extension stays open, because closing it would take them along; what is on
-// screen (the active tab, or its whole group) stays to keep it open. A group
-// with a hidden tab stays too, since groups only move whole.
-export function gatherPlan(tabs) {
+// What leaves a window when it is merged into another. A window with tabs hidden
+// by another extension stays open, because closing it would take them along;
+// what is on screen (the active tab, or its whole group) stays to keep it open.
+// A group with a hidden tab stays too, since groups only move whole.
+export function mergePlan(tabs) {
   const sorted = [...tabs].sort((a, b) => a.index - b.index);
   const visible = sorted.filter(tab => !tab.hidden);
   const active = visible.find(tab => tab.active);
@@ -116,10 +118,24 @@ export function gatherPlan(tabs) {
   return { moving: visible.filter(tab => !stays(tab)), hidden };
 }
 
-export function gatherPreview(windows, destination) {
+const canMerge = (a, b) => a.type === "normal" && a.incognito === b.incognito;
+
+// The window that would have the most tabs to move is the one that stays put, so
+// as few tabs as possible move. On a tie, the current window wins.
+export function pickDestination(windows, current) {
+  const cost = candidate => mergePlan(candidate.tabs).moving.length;
+  return windows
+    .filter(candidate => canMerge(candidate, current))
+    .reduce((best, candidate) => {
+      const difference = best ? cost(candidate) - cost(best) : 1;
+      return difference > 0 || (difference === 0 && candidate.id === current.id) ? candidate : best;
+    }, null);
+}
+
+export function mergePreview(windows, destination) {
   const plans = windows
-    .filter(source => source.id !== destination.id && source.type === "normal" && source.incognito === destination.incognito)
-    .map(source => gatherPlan(source.tabs));
+    .filter(source => source.id !== destination.id && canMerge(source, destination))
+    .map(source => mergePlan(source.tabs));
   const leaving = plans.filter(plan => plan.moving.length);
   return {
     windows: leaving.length,
